@@ -595,7 +595,6 @@ char * sim_elm327_bus(SimELM327 * elm327, char * hex_string_request, ad_list_Buf
         }
         elm_ascii_to_bin_internal(false, dataRequest, hex_string_req_reduced, hex_string_req_reduced + hex_string_req_reduced_sz);
         free(hex_string_req_reduced);
-        log_msg(LOG_DEBUG, "TODO: handle multiple data request");
     }
     bus_lock(elm327);
     for(int i = 0; i < LIST_SIM_ECU(elm327->ecus)->size; i++) {
