@@ -1,15 +1,35 @@
 #include "libautodiag/sim/ecu/generator.h"
 
 static Buffer * response_saej1979_dtcs_wrapper(SimECUGenerator *generator, int service_id) {
-    Buffer * binResponse = ad_buffer_new();
-    ad_buffer_append_byte(binResponse, service_id | OBD_DIAGNOSTIC_SERVICE_POSITIVE_RESPONSE);
-    Buffer * payload = generator->response_saej1979_dtcs(generator, service_id);
+    Buffer *binResponse = ad_buffer_new();
+    Buffer *payload = generator->response_saej1979_dtcs(generator, service_id);
+    byte responseService = service_id | OBD_DIAGNOSTIC_SERVICE_POSITIVE_RESPONSE;
+
     if ( generator->flavour.is_Iso15765_4 ) {
+        ad_buffer_append_byte(binResponse, responseService);
         ad_buffer_append_byte(binResponse, payload->size / 2);
+        ad_buffer_append_melt(binResponse, payload);
+    } else {
+        if ( payload->size == 0 ) {
+            ad_buffer_append_byte(binResponse, responseService);
+        }
+
+        for (unsigned offset = 0; offset < payload->size; offset += 6) {
+            ad_buffer_append_byte(binResponse, responseService);
+            ad_buffer_slice_append(
+                binResponse,
+                payload,
+                offset,
+                min(6, payload->size - offset)
+            );
+        }
+
+        ad_buffer_free(payload);
     }
-    ad_buffer_append_melt(binResponse,payload);
+
     return binResponse;
 }
+
 static Buffer *response_saej1979_pids(
         SimECUGenerator *generator,
         final Buffer *binRequest
