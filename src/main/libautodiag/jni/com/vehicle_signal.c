@@ -1,4 +1,5 @@
 #include "libautodiag/jni/com/vehicle_signal.h"
+#include "libautodiag/expr.h"
 
 #ifdef OS_ANDROID
 
@@ -103,3 +104,72 @@ JNIEXPORT jobjectArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_g
 }
 
 #endif
+
+static int jni_saej1979_pid_for_signal(ad_object_vehicle_signal *signal, byte *pid) {
+    if (signal == NULL || signal->standard == NULL ||
+        strcmp(signal->standard, "SAEJ1979") != 0 ||
+        signal->input_formula == NULL) {
+        return 0;
+    }
+
+    for (int candidate = 0; candidate <= 0xFF; candidate++) {
+        char pattern[16];
+        snprintf(pattern, sizeof(pattern), "${0}%02X${1}", candidate);
+        if (strstr(signal->input_formula, pattern) != NULL) {
+            *pid = (byte)candidate;
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getObdSignalResponse(
+    JNIEnv *env,
+    jclass clazz,
+    jstring path_j,
+    jdouble value
+) {
+    if (path_j == NULL) {
+        return NULL;
+    }
+
+    const char *path = (*env)->GetStringUTFChars(env, path_j, NULL);
+    if (path == NULL) {
+        return NULL;
+    }
+
+    ad_object_vehicle_signal *signal = ad_signal_get((char *)path);
+    byte pid = 0;
+    char *error = NULL;
+    Buffer *data = NULL;
+    jbyteArray response = NULL;
+
+    if (jni_saej1979_pid_for_signal(signal, &pid) && signal->rv_formula != NULL) {
+        data = ad_expr_reduce_invert(value, signal->rv_formula, &error);
+        if (data != NULL && data->size <= 4093) {
+            jsize response_size = (jsize)data->size + 2;
+            response = (*env)->NewByteArray(env, response_size);
+            if (response != NULL) {
+                jbyte header[2] = {0x41, (jbyte)pid};
+                (*env)->SetByteArrayRegion(env, response, 0, 2, header);
+                if (data->size > 0) {
+                    (*env)->SetByteArrayRegion(
+                        env,
+                        response,
+                        2,
+                        (jsize)data->size,
+                        (jbyte *)data->buffer
+                    );
+                }
+            }
+        }
+    }
+
+    if (data != NULL) {
+        ad_buffer_free(data);
+    }
+    free(error);
+    (*env)->ReleaseStringUTFChars(env, path_j, path);
+    return response;
+}
