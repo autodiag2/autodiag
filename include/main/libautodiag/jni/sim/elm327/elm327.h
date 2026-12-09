@@ -18,6 +18,8 @@ JNIEXPORT jstring JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_launch
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_setProtocol(JNIEnv *env, jobject thiz, jint protocol);
 JNIEXPORT jobjectArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getProtocols(JNIEnv *env, jobject thiz);
 JNIEXPORT jint JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getProtocol(JNIEnv *env, jobject thiz);
+JNIEXPORT jstring JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getProtocolString(JNIEnv *env, jobject thiz, jint protocol);
+JNIEXPORT jstring JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_simToJson(JNIEnv *env, jobject thiz);
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_setResponseByteArrayByAddress(JNIEnv *env, jobject thiz, jbyte address, jobject callbackObject);
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_setResponseGuiByAddress(JNIEnv *env,jobject thiz,jbyte address);
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_removeEcuByAddress(JNIEnv *env, jobject thiz, jbyte address);
