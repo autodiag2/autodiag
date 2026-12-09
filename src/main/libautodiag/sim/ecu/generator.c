@@ -54,27 +54,33 @@ static Buffer *response_saej1979_pids(
         return binResponse;
     }
 
-    ad_buffer_append_byte(
-            binResponse,
-            binRequest->buffer[0] | OBD_DIAGNOSTIC_SERVICE_POSITIVE_RESPONSE
-    );
-
+    bool hasResponse = false;
     int step = pidHasFrameNumber ? 2 : 1;
 
     for (int pid_i = 1; pid_i + step <= binRequest->size; pid_i += step) {
         byte pid = binRequest->buffer[pid_i];
         int frameNumber = pidHasFrameNumber ? binRequest->buffer[pid_i + 1] : -1;
+        Buffer *pidResponse = generator->response_saej1979_pid(generator, pid, frameNumber);
 
-        ad_buffer_append_byte(binResponse, pid);
+        if (pidResponse != null && pidResponse->size > 0) {
+            if (!hasResponse) {
+                ad_buffer_append_byte(
+                        binResponse,
+                        binRequest->buffer[0] | OBD_DIAGNOSTIC_SERVICE_POSITIVE_RESPONSE
+                );
+                hasResponse = true;
+            }
 
-        if (pidHasFrameNumber) {
-            ad_buffer_append_byte(binResponse, frameNumber);
+            ad_buffer_append_byte(binResponse, pid);
+
+            if (pidHasFrameNumber) {
+                ad_buffer_append_byte(binResponse, frameNumber);
+            }
+
+            ad_buffer_append_melt(binResponse, pidResponse);
+        } else {
+            ad_buffer_free(pidResponse);
         }
-
-        ad_buffer_append_melt(
-                binResponse,
-                generator->response_saej1979_pid(generator, pid, frameNumber)
-        );
 
         if (!generator->flavour.is_Iso15765_4) {
             break;
