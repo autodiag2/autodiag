@@ -114,6 +114,56 @@ char * sim_to_json(Sim *sim) {
         cJSON_AddItemToArray(ecus, jecu);
     }
     cJSON_AddNumberToObject(content, "ignition", sim_ignition_get(sim));
+    if (strcmp(sim->type, "elm327") == 0) {
+        SimELM327 *elm327 = (SimELM327*)sim;
+        cJSON *state = cJSON_AddObjectToObject(content, "elm327");
+        cJSON_AddNumberToObject(state, "protocol", elm327->protocolRunning);
+        cJSON_AddNumberToObject(state, "defaultProtocol", elm327->default_protocol);
+        cJSON_AddBoolToObject(state, "protocolAuto", elm327->nvm.protocol_is_auto);
+        cJSON_AddBoolToObject(state, "protocolAutoRunning", elm327->protocol_is_auto_running);
+        cJSON_AddBoolToObject(state, "spaces", elm327->printing_of_spaces);
+        cJSON_AddBoolToObject(state, "headers", elm327->printing_of_headers);
+        cJSON_AddBoolToObject(state, "echo", elm327->echo);
+        cJSON_AddStringToObject(state, "eol", elm327->eol != null ? elm327->eol : "\\r\\n");
+        cJSON_AddNumberToObject(state, "testerAddress", elm327->testerAddress);
+        cJSON_AddNumberToObject(state, "ecuAddress",
+            sim->ecus != null && sim->ecus->size > 0 ? ((SimECU*)sim->ecus->list[0])->address : 0xE8);
+        cJSON_AddStringToObject(state, "protocolName",
+            elm327_protocol_to_string(elm327->protocolRunning) != null ?
+                elm327_protocol_to_string(elm327->protocolRunning) : "");
+        cJSON_AddBoolToObject(state, "isCan11Bits",
+            elm327_protocol_is_can_11_bits_id(elm327->protocolRunning));
+        cJSON_AddBoolToObject(state, "isCan29Bits",
+            elm327_protocol_is_can_29_bits_id(elm327->protocolRunning));
+        cJSON_AddNumberToObject(state, "voltage", elm327->voltage);
+        cJSON_AddNumberToObject(state, "voltageFactory", elm327->voltageFactory);
+        cJSON_AddNumberToObject(state, "baudRate", elm327->baud_rate);
+        cJSON_AddNumberToObject(state, "baudRateTimeoutMs", elm327->baud_rate_timeout_msec);
+        cJSON_AddNumberToObject(state, "vehicleResponseTimeout", elm327->vehicle_response_timeout);
+        cJSON_AddBoolToObject(state, "vehicleResponseTimeoutAdaptive", elm327->vehicle_response_timeout_adaptive);
+        cJSON_AddBoolToObject(state, "responses", elm327->responses);
+        cJSON_AddBoolToObject(state, "memoryEnabled", elm327->isMemoryEnabled);
+        cJSON_AddNumberToObject(state, "activityMonitorCount", elm327->activity_monitor_count);
+        cJSON_AddNumberToObject(state, "activityMonitorTimeout", elm327->activity_monitor_timeout);
+        cJSON *can = cJSON_AddObjectToObject(state, "can");
+        cJSON_AddBoolToObject(can, "autoFormat", elm327->can.auto_format);
+        cJSON_AddBoolToObject(can, "extendedAddressing", elm327->can.extended_addressing);
+        cJSON_AddNumberToObject(can, "extendedAddressingTargetAddress", elm327->can.extended_addressing_target_address);
+        cJSON_AddNumberToObject(can, "priority29Bits", elm327->can.priority_29bits);
+        cJSON_AddNumberToObject(can, "timeoutMultiplier", elm327->can.timeout_multiplier);
+        cJSON_AddBoolToObject(can, "displayDlc", elm327->can.display_dlc);
+        if (elm327->can.mask != null) {
+            cJSON_AddStringToObject(can, "mask", ad_buffer_to_hex_string(elm327->can.mask));
+        }
+        if (elm327->can.filter != null) {
+            cJSON_AddStringToObject(can, "filter", ad_buffer_to_hex_string(elm327->can.filter));
+        }
+        cJSON *iso = cJSON_AddObjectToObject(state, "iso");
+        cJSON_AddBoolToObject(iso, "busInitialized", elm327->iso.bus_initialized);
+        cJSON_AddNumberToObject(iso, "busInitStart", elm327->iso.bus_init_start);
+        cJSON_AddNumberToObject(state, "nvmProtocol", elm327->nvm.protocol);
+        cJSON_AddBoolToObject(state, "nvmProtocolAuto", elm327->nvm.protocol_is_auto);
+    }
     return cJSON_PrintUnformatted(json);
 }
 int sim_load_from_json(Sim * sim, char * json_context) {
