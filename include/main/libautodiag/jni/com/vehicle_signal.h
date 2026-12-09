@@ -9,6 +9,13 @@
 #include <string.h>
 
 jobject jni_create_sim_signal(JNIEnv *env, ad_object_vehicle_signal *signal);
+JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getObdSignalResponse(
+    JNIEnv *env,
+    jclass clazz,
+    jstring path,
+    jdouble value
+);
+
 
 #endif
 
