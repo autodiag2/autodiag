@@ -128,7 +128,7 @@ Java_com_github_autodiag2_elm327emu_libautodiag_getProtocolString(
 ) {
     const char *name = elm327_protocol_to_string((ELM327_PROTO)protocol);
     if (name == NULL) {
-        return (*env)->NewStringUTF(env, protocol == ELM327_PROTO_AUTOMATIC ? "Automatic" : "");
+        return (*env)->NewStringUTF(env, protocol == 0 ? "Automatic" : "");
     }
     return (*env)->NewStringUTF(env, name);
 }
