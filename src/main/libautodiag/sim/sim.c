@@ -1,4 +1,5 @@
 #include "libautodiag/sim/sim.h"
+#include "libautodiag/buffer.h"
 #include "libautodiag/sim/elm327/elm327.h"
 #include "libautodiag/com/serial/elm/elm327/iso15765.h"
 #include "libautodiag/sim/doip/doip.h"
