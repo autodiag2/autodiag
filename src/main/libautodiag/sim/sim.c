@@ -1,5 +1,6 @@
 #include "libautodiag/sim/sim.h"
 #include "libautodiag/sim/elm327/elm327.h"
+#include "libautodiag/com/serial/elm/elm327/iso15765.h"
 #include "libautodiag/sim/doip/doip.h"
 #include "cJSON.h"
 
@@ -124,7 +125,7 @@ char * sim_to_json(Sim *sim) {
         cJSON_AddBoolToObject(state, "spaces", elm327->printing_of_spaces);
         cJSON_AddBoolToObject(state, "headers", elm327->printing_of_headers);
         cJSON_AddBoolToObject(state, "echo", elm327->echo);
-        cJSON_AddStringToObject(state, "eol", elm327->eol != null ? elm327->eol : "\\r\\n");
+        cJSON_AddStringToObject(state, "eol", elm327->eol != null ? elm327->eol : "\r\n");
         cJSON_AddNumberToObject(state, "testerAddress", elm327->testerAddress);
         cJSON_AddNumberToObject(state, "ecuAddress",
             sim->ecus != null && sim->ecus->size > 0 ? ((SimECU*)sim->ecus->list[0])->address : 0xE8);
@@ -142,6 +143,12 @@ char * sim_to_json(Sim *sim) {
         cJSON_AddNumberToObject(state, "vehicleResponseTimeout", elm327->vehicle_response_timeout);
         cJSON_AddBoolToObject(state, "vehicleResponseTimeoutAdaptive", elm327->vehicle_response_timeout_adaptive);
         cJSON_AddBoolToObject(state, "responses", elm327->responses);
+        cJSON_AddNumberToObject(state, "deviceType", elm327->device_type);
+        cJSON_AddBoolToObject(state, "socketCanActive", elm327->socketcan != null);
+        if (elm327->socketcan_iface != null) cJSON_AddStringToObject(state, "socketCanInterface", elm327->socketcan_iface);
+        if (elm327->dev_description != null) cJSON_AddStringToObject(state, "deviceDescription", elm327->dev_description);
+        if (elm327->dev_identifier != null) cJSON_AddStringToObject(state, "deviceIdentifier", elm327->dev_identifier);
+        if (elm327->receive_address != null) cJSON_AddNumberToObject(state, "receiveAddress", *elm327->receive_address);
         cJSON_AddBoolToObject(state, "memoryEnabled", elm327->isMemoryEnabled);
         cJSON_AddNumberToObject(state, "activityMonitorCount", elm327->activity_monitor_count);
         cJSON_AddNumberToObject(state, "activityMonitorTimeout", elm327->activity_monitor_timeout);
@@ -153,16 +160,74 @@ char * sim_to_json(Sim *sim) {
         cJSON_AddNumberToObject(can, "timeoutMultiplier", elm327->can.timeout_multiplier);
         cJSON_AddBoolToObject(can, "displayDlc", elm327->can.display_dlc);
         if (elm327->can.mask != null) {
-            cJSON_AddStringToObject(can, "mask", ad_buffer_to_hex_string(elm327->can.mask));
+            char *value = ad_buffer_to_hex_string(elm327->can.mask);
+            if (value != null) {
+                cJSON_AddStringToObject(can, "mask", value);
+                free(value);
+            }
         }
         if (elm327->can.filter != null) {
-            cJSON_AddStringToObject(can, "filter", ad_buffer_to_hex_string(elm327->can.filter));
+            char *value = ad_buffer_to_hex_string(elm327->can.filter);
+            if (value != null) {
+                cJSON_AddStringToObject(can, "filter", value);
+                free(value);
+            }
         }
         cJSON *iso = cJSON_AddObjectToObject(state, "iso");
         cJSON_AddBoolToObject(iso, "busInitialized", elm327->iso.bus_initialized);
         cJSON_AddNumberToObject(iso, "busInitStart", elm327->iso.bus_init_start);
         cJSON_AddNumberToObject(state, "nvmProtocol", elm327->nvm.protocol);
         cJSON_AddBoolToObject(state, "nvmProtocolAuto", elm327->nvm.protocol_is_auto);
+        cJSON_AddNumberToObject(state, "nvmUserMemory", elm327->nvm.user_memory);
+        if (elm327->custom_header != null) {
+            char *value = ad_buffer_to_hex_string(elm327->custom_header);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "customHeader", value);
+                free(value);
+            }
+        }
+        if (elm327->obd_buffer != null) {
+            char *value = ad_buffer_to_hex_string(elm327->obd_buffer);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "obdBuffer", value);
+                free(value);
+            }
+        }
+        if (elm327->programmable_parameters_defaults != null) {
+            char *value = ad_buffer_to_hex_string(elm327->programmable_parameters_defaults);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "programmableParametersDefaults", value);
+                free(value);
+            }
+        }
+        if (elm327->programmable_parameters_pending_load_type != null) {
+            char *value = ad_buffer_to_hex_string(elm327->programmable_parameters_pending_load_type);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "programmableParametersPendingLoadType", value);
+                free(value);
+            }
+        }
+        if (elm327->nvm.programmable_parameters != null) {
+            char *value = ad_buffer_to_hex_string(elm327->nvm.programmable_parameters);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "nvmProgrammableParameters", value);
+                free(value);
+            }
+        }
+        if (elm327->nvm.programmable_parameters_pending != null) {
+            char *value = ad_buffer_to_hex_string(elm327->nvm.programmable_parameters_pending);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "nvmProgrammableParametersPending", value);
+                free(value);
+            }
+        }
+        if (elm327->nvm.programmable_parameters_states != null) {
+            char *value = ad_buffer_to_hex_string(elm327->nvm.programmable_parameters_states);
+            if (value != null) {
+                cJSON_AddStringToObject(state, "nvmProgrammableParameterStates", value);
+                free(value);
+            }
+        }
     }
     return cJSON_PrintUnformatted(json);
 }
