@@ -103,7 +103,6 @@ JNIEXPORT jobjectArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_g
     return out;
 }
 
-#endif
 
 static int jni_saej1979_pid_for_signal(ad_object_vehicle_signal *signal, byte *pid) {
     if (signal == NULL || signal->standard == NULL ||
@@ -173,3 +172,4 @@ JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_get
     (*env)->ReleaseStringUTFChars(env, path_j, path);
     return response;
 }
+#endif
