@@ -120,6 +120,35 @@ JNIEXPORT jint JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getProtoc
         return -1;
     return sim->protocolRunning;
 }
+JNIEXPORT jstring JNICALL
+Java_com_github_autodiag2_elm327emu_libautodiag_getProtocolString(
+    JNIEnv *env,
+    jobject thiz,
+    jint protocol
+) {
+    const char *name = elm327_protocol_to_string((ELM327_PROTO)protocol);
+    if (name == NULL) {
+        return (*env)->NewStringUTF(env, protocol == ELM327_PROTO_AUTOMATIC ? "Automatic" : "");
+    }
+    return (*env)->NewStringUTF(env, name);
+}
+JNIEXPORT jstring JNICALL
+Java_com_github_autodiag2_elm327emu_libautodiag_simToJson(
+    JNIEnv *env,
+    jobject thiz
+) {
+    SimELM327 *sim = jni_sim_elm327_get();
+    if (sim == NULL) {
+        return NULL;
+    }
+    char *json = sim_to_json((Sim*)sim);
+    if (json == NULL) {
+        return NULL;
+    }
+    jstring result = (*env)->NewStringUTF(env, json);
+    free(json);
+    return result;
+}
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_removeEcuByAddress(JNIEnv *env, jobject thiz, jbyte address) {
     SimELM327 *sim = jni_sim_elm327_get();
     if (!sim)
