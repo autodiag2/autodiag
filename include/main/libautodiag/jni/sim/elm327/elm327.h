@@ -25,6 +25,7 @@ JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_setRespon
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_setResponseTypeByAddress(JNIEnv *env, jobject thiz, jbyte address, jstring type);
 JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_setIgnitionState(JNIEnv *env,jobject thiz,jint state);
 JNIEXPORT jint JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getIgnitionState(JNIEnv *env, jobject thiz);
+JNIEXPORT jstring JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getEol(JNIEnv *env, jobject thiz);
 #endif
 
 #endif

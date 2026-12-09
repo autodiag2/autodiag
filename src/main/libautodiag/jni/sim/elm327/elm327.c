@@ -102,6 +102,18 @@ Java_com_github_autodiag2_elm327emu_libautodiag_getIgnitionState(
 
     return sim->ignitionState;
 }
+JNIEXPORT jstring JNICALL
+Java_com_github_autodiag2_elm327emu_libautodiag_getEol(
+    JNIEnv *env,
+    jobject thiz
+) {
+    SimELM327 *sim = jni_sim_elm327_get();
+    if (!sim || !sim->eol) {
+        return (*env)->NewStringUTF(env, "\r\n");
+    }
+
+    return (*env)->NewStringUTF(env, sim->eol);
+}
 JNIEXPORT jint JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getProtocol(JNIEnv *env, jobject thiz) {
     SimELM327 *sim = jni_sim_elm327_get();
     if (!sim)
