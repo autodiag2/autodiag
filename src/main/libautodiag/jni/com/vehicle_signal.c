@@ -189,42 +189,72 @@ JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_get
 
     ad_object_vehicle_signal *signal = ad_signal_get((char *)path);
     Buffer *minimum = NULL;
-    Buffer *maximum = NULL;
     char *minimum_error = NULL;
-    char *maximum_error = NULL;
     jbyteArray response = NULL;
 
     if (signal != NULL && signal->standard != NULL &&
         strcmp(signal->standard, "SAEJ1979") == 0 &&
-        signal->rv_formula != NULL) {
+        signal->rv_formula != NULL && signal->rv_max >= signal->rv_min) {
         minimum = ad_expr_reduce_invert(signal->rv_min, signal->rv_formula, &minimum_error);
-        maximum = ad_expr_reduce_invert(signal->rv_max, signal->rv_formula, &maximum_error);
 
-        if (minimum != NULL && maximum != NULL &&
-            minimum->size == maximum->size && minimum->size <= 4093) {
+        if (minimum != NULL && minimum->size <= 4093) {
             jsize response_size = (jsize)minimum->size + 2;
             jbyte *mask = (jbyte *)calloc((size_t)response_size, sizeof(jbyte));
-            if (mask != NULL) {
-                for (int i = 0; i < minimum->size; i++) {
-                    mask[i + 2] = (jbyte)(minimum->buffer[i] ^ maximum->buffer[i]);
+            int valid = mask != NULL;
+            for (int sample_index = 0; valid && sample_index < 256; sample_index++) {
+                double value = signal->rv_min +
+                    (signal->rv_max - signal->rv_min) * ((double)sample_index / 255.0);
+                char *sample_error = NULL;
+                Buffer *sample = ad_expr_reduce_invert(value, signal->rv_formula, &sample_error);
+                if (sample == NULL || sample->size != minimum->size) {
+                    valid = 0;
+                } else {
+                    for (int i = 0; i < minimum->size; i++) {
+                        mask[i + 2] |= (jbyte)(minimum->buffer[i] ^ sample->buffer[i]);
+                    }
                 }
+                if (sample != NULL) {
+                    ad_buffer_free(sample);
+                }
+                free(sample_error);
+            }
+            for (int delta = 1; valid && delta <= 32; delta++) {
+                double low = signal->rv_min + delta;
+                double high = signal->rv_max - delta;
+                double values[2] = {low, high};
+                for (int side = 0; side < 2; side++) {
+                    if (values[side] < signal->rv_min || values[side] > signal->rv_max) {
+                        continue;
+                    }
+                    char *sample_error = NULL;
+                    Buffer *sample = ad_expr_reduce_invert(values[side], signal->rv_formula, &sample_error);
+                    if (sample == NULL || sample->size != minimum->size) {
+                        valid = 0;
+                    } else {
+                        for (int i = 0; i < minimum->size; i++) {
+                            mask[i + 2] |= (jbyte)(minimum->buffer[i] ^ sample->buffer[i]);
+                        }
+                    }
+                    if (sample != NULL) {
+                        ad_buffer_free(sample);
+                    }
+                    free(sample_error);
+                }
+            }
+            if (valid) {
                 response = (*env)->NewByteArray(env, response_size);
                 if (response != NULL) {
                     (*env)->SetByteArrayRegion(env, response, 0, response_size, mask);
                 }
-                free(mask);
             }
+            free(mask);
         }
     }
 
     if (minimum != NULL) {
         ad_buffer_free(minimum);
     }
-    if (maximum != NULL) {
-        ad_buffer_free(maximum);
-    }
     free(minimum_error);
-    free(maximum_error);
     (*env)->ReleaseStringUTFChars(env, path_j, path);
     return response;
 }
