@@ -15,7 +15,11 @@ JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_get
     jstring path,
     jdouble value
 );
-
+JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getObdSignalResponseMask(
+    JNIEnv *env,
+    jclass clazz,
+    jstring path
+);
 
 #endif
 
