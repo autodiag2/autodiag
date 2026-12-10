@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "libautodiag/jni/com/vehicle_signal.h"
 #include "libautodiag/expr.h"
 
