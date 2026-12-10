@@ -172,4 +172,61 @@ JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_get
     (*env)->ReleaseStringUTFChars(env, path_j, path);
     return response;
 }
+
+JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_getObdSignalResponseMask(
+    JNIEnv *env,
+    jclass clazz,
+    jstring path_j
+) {
+    if (path_j == NULL) {
+        return NULL;
+    }
+
+    const char *path = (*env)->GetStringUTFChars(env, path_j, NULL);
+    if (path == NULL) {
+        return NULL;
+    }
+
+    ad_object_vehicle_signal *signal = ad_signal_get((char *)path);
+    Buffer *minimum = NULL;
+    Buffer *maximum = NULL;
+    char *minimum_error = NULL;
+    char *maximum_error = NULL;
+    jbyteArray response = NULL;
+
+    if (signal != NULL && signal->standard != NULL &&
+        strcmp(signal->standard, "SAEJ1979") == 0 &&
+        signal->rv_formula != NULL) {
+        minimum = ad_expr_reduce_invert(signal->rv_min, signal->rv_formula, &minimum_error);
+        maximum = ad_expr_reduce_invert(signal->rv_max, signal->rv_formula, &maximum_error);
+
+        if (minimum != NULL && maximum != NULL &&
+            minimum->size == maximum->size && minimum->size <= 4093) {
+            jsize response_size = (jsize)minimum->size + 2;
+            jbyte *mask = (jbyte *)calloc((size_t)response_size, sizeof(jbyte));
+            if (mask != NULL) {
+                for (int i = 0; i < minimum->size; i++) {
+                    mask[i + 2] = (jbyte)(minimum->buffer[i] ^ maximum->buffer[i]);
+                }
+                response = (*env)->NewByteArray(env, response_size);
+                if (response != NULL) {
+                    (*env)->SetByteArrayRegion(env, response, 0, response_size, mask);
+                }
+                free(mask);
+            }
+        }
+    }
+
+    if (minimum != NULL) {
+        ad_buffer_free(minimum);
+    }
+    if (maximum != NULL) {
+        ad_buffer_free(maximum);
+    }
+    free(minimum_error);
+    free(maximum_error);
+    (*env)->ReleaseStringUTFChars(env, path_j, path);
+    return response;
+}
+
 #endif
