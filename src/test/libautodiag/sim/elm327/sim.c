@@ -336,12 +336,12 @@ static void ensureNetworkOK() {
 }
 static void ensureSerializationOK() {
     SimELM327* elm327 = sim_elm327_new();
-    SimECU * ecu1 = sim_ecu_new(0xE9);
-    ecu1->generator = sim_ecu_generator_new_citroen_c5_x7();
-    SimECU * ecu2 = sim_ecu_new(0xEA);
-    ecu2->generator = sim_ecu_generator_new_random();
+    elm327->voltage = 12.0;
+    elm327->voltageFactory = 12.0;
     char * json = sim_to_json(elm327);
     SimELM327* elm327_2 = sim_elm327_new();
+    elm327_2->voltage = elm327->voltage;
+    elm327_2->voltageFactory = elm327->voltageFactory;
     sim_load_from_json(elm327_2, json);
     assert(strcmp(json,
         sim_to_json(elm327_2))
