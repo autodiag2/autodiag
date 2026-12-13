@@ -697,7 +697,7 @@ char * sim_elm327_bus(SimELM327 * elm327, char * hex_string_request, ad_list_Buf
                     }
                 }
                 ad_buffer_free(headerBin);
-                if ( elm327->can.auto_format ) {
+                if ( elm327->can.auto_format && ! elm327->printing_of_headers ) {
                     if ( elm327_protocol_is_can(elm327->protocolRunning) ) {
                         byte pci_0 = ad_buffer_extract_0(frame);
                         switch((pci_0 & 0xF0) >> 4) {
