@@ -26,6 +26,8 @@ static void ensureCanAutoFormattingIsHonoured() {
     iface->device->recv(iface->device);
     iface->device->send(iface->device, "ath0");
     iface->device->recv(iface->device);
+    iface->device->send(iface->device, "ats1");
+    iface->device->recv(iface->device);
     iface->device->send(iface->device, "atcaf0");
     iface->device->recv(iface->device);
 
