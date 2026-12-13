@@ -1,6 +1,7 @@
 #include "libTest.h"
 
 static Buffer *caf_test_response(SimECUGenerator *generator, final Buffer *binRequest) {
+    (void)generator;
     if (binRequest->size == 2 &&
         binRequest->buffer[0] == OBD_SERVICE_SHOW_CURRENT_DATA &&
         binRequest->buffer[1] == 0x0C) {
