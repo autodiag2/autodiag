@@ -419,25 +419,24 @@ static ELM327RequestFrameTracker* sim_ecu_process_frame(SimELM327 * elm327, SimE
                     ptr = ad_object_Ptr_new();
                     ptr->value = ELM327RequestFrameTracker_new();
                 }
-                int current_data_length = data_length;
-                Iso15765Conversation * conversation = ELM327RequestFrameTracker_init_conv(ptr->value, true, data_length);
-                ELM327RequestFrameTracker * holder = ptr->value;
+                if (data_length > frame->size) {
+                    log_warn("Single frame PCI length exceeds the available CAN data (%d/%d)", data_length, frame->size);
+                    if (errorCauseReturn != null) {
+                        *errorCauseReturn = strdup(ELM327ResponseStr[ELM327_RESPONSE_DATA_ERROR_AT_LINE-ELM327_RESPONSE_OFFSET]);
+                    }
+                    goto cleanup;
+                }
+                Iso15765Conversation *conversation = ELM327RequestFrameTracker_init_conv(ptr->value, true, data_length);
+                ELM327RequestFrameTracker *holder = ptr->value;
                 conversation->current_sn = 0;
-                conversation->current_data_length = current_data_length;
-                conversation->remaining_data_bytes_to_receive -= current_data_length;
-                conversation->data = ad_buffer_copy(frame);
+                conversation->current_data_length = data_length;
+                conversation->remaining_data_bytes_to_receive -= data_length;
+                conversation->data = ad_buffer_new();
+                ad_buffer_slice_append(conversation->data, frame, 0, data_length);
                 ad_simECU_conversation_set_by_address(ecu, senderAddress, ptr);
                 senderAddress = null;
-                if ( data_length != frame->size ) {
-                    if ( elm327->can.auto_format ) {
-                        log_msg(LOG_WARNING, "Generated pci is different than the actual request size (%d/%d)", data_length, frame->size);
-                    } else {
-                        log_msg(LOG_WARNING, "Single frame pci size does not match (%d/%d)", data_length, frame->size);
-                        if ( errorCauseReturn != null ) {
-                            *errorCauseReturn = strdup(ELM327ResponseStr[ELM327_RESPONSE_DATA_ERROR_AT_LINE-ELM327_RESPONSE_OFFSET]);
-                        }
-                        goto cleanup;
-                    }
+                if (data_length < frame->size) {
+                    log_debug("Ignoring %d trailing CAN padding bytes", frame->size - data_length);
                 }   
                 completed_flow = holder;
             } break;
@@ -698,7 +697,7 @@ char * sim_elm327_bus(SimELM327 * elm327, char * hex_string_request, ad_list_Buf
                     }
                 }
                 ad_buffer_free(headerBin);
-                if ( elm327->can.auto_format && ! elm327->printing_of_headers ) {
+                if ( elm327->can.auto_format ) {
                     if ( elm327_protocol_is_can(elm327->protocolRunning) ) {
                         byte pci_0 = ad_buffer_extract_0(frame);
                         switch((pci_0 & 0xF0) >> 4) {
