@@ -61,9 +61,9 @@ static Buffer* request_header(SimELM327* elm327, SimECU * ecu) {
     }
     return protocolSpecificHeader;     
 }
-static void request_frame_pad(SimELM327 *elm327, Buffer *frame, int headerSize) {
+static void request_frame_pad(SimELM327 *elm327, Buffer *frame, int identifierSize) {
     final byte filler = SIM_ELM327_PP_GET(elm327, 0x26);
-    while (frame->size < headerSize + 8) {
+    while (frame->size < identifierSize + 8) {
         ad_buffer_append_byte(frame, filler);
     }
 }
@@ -99,8 +99,9 @@ static ad_list_Buffer * request_frames(SimELM327* elm327, SimECU * ecu, Buffer *
         } else {
             ad_buffer_append(one_frame, dataRequest);
         }
+        final int identifierSize = elm327_protocol_is_can_29_bits_id(elm327->protocolRunning) ? 4 : 2;
         for (int i = 0; i < requestFrames->size; i++) {
-            request_frame_pad(elm327, requestFrames->list[i], requestHeader->size);
+            request_frame_pad(elm327, requestFrames->list[i], identifierSize);
         }
     } else {
         log_debug("For now non can devices have infinite length");
