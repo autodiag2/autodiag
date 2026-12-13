@@ -1,5 +1,56 @@
 #include "libTest.h"
 
+static Buffer *caf_test_response(SimECUGenerator *generator, final Buffer *binRequest) {
+    if (binRequest->size == 2 &&
+        binRequest->buffer[0] == OBD_SERVICE_SHOW_CURRENT_DATA &&
+        binRequest->buffer[1] == 0x0C) {
+        return ad_buffer_from_ascii_hex("410C1AF8");
+    }
+    return ad_buffer_new();
+}
+
+static void ensureCanAutoFormattingIsHonoured() {
+    SimELM327 *elm327 = tf_sim_elm327_new();
+    LIST_SIM_ECU(elm327->ecus)->list[0]->generator->response = caf_test_response;
+    sim_elm327_loop_as_daemon(elm327);
+    sim_elm327_loop_daemon_wait_ready(elm327);
+
+    final VehicleIFace *iface = tf_ad_serial_open(strdup(elm327->device_location));
+    final Serial *serial = (Serial *)iface->device;
+    iface->lock(iface);
+
+    iface->device->send(iface->device, "ate0");
+    iface->device->recv(iface->device);
+    iface->device->send(iface->device, "atsp6");
+    iface->device->recv(iface->device);
+    iface->device->send(iface->device, "ath0");
+    iface->device->recv(iface->device);
+    iface->device->send(iface->device, "atcaf0");
+    iface->device->recv(iface->device);
+
+    viface_clear_data(iface);
+    iface->device->send(iface->device, "010C");
+    viface_clear_data(iface);
+    iface->device->recv(iface->device);
+    assert(strstr(serial->recv_buffer->buffer, "NO DATA") != null);
+
+    viface_clear_data(iface);
+    iface->device->send(iface->device, "02010C");
+    viface_clear_data(iface);
+    iface->device->recv(iface->device);
+    assert(strstr(serial->recv_buffer->buffer, "04 41 0C 1A F8") != null);
+
+    iface->device->send(iface->device, "atcaf1");
+    iface->device->recv(iface->device);
+    viface_clear_data(iface);
+    iface->device->send(iface->device, "010C");
+    viface_clear_data(iface);
+    iface->device->recv(iface->device);
+    assert(strstr(serial->recv_buffer->buffer, "41 0C 1A F8") != null);
+
+    iface->unlock(iface);
+}
+
 void testAutomaticMode() {
     SimELM327* elm327 = tf_sim_elm327_new();
     sim_elm327_loop_as_daemon(elm327);
@@ -350,6 +401,7 @@ static void ensureSerializationOK() {
 }
 bool testSimELM327() {
     ensureSerializationOK();
+    ensureCanAutoFormattingIsHonoured();
     testAutomaticMode();
     testNODTCcountonSAEJ1979();
     testDTCcountonSAEJ1979();
@@ -391,7 +443,7 @@ bool testSimELM327() {
         iface->device->send(iface->device,"ath1");
         iface->device->recv(iface->device);
         viface_clear_data(iface);
-        iface->device->send(iface->device,"030902");
+        iface->device->send(iface->device,"0801020304050607");
         iface->device->recv(iface->device);
         assert(strstr(serial->recv_buffer->buffer, "<DATA ERROR") != null);
         iface->unlock(iface);
