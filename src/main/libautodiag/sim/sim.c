@@ -230,7 +230,9 @@ char * sim_to_json(Sim *sim) {
             }
         }
     }
-    return cJSON_PrintUnformatted(json);
+    char *result = cJSON_PrintUnformatted(json);
+    cJSON_Delete(json);
+    return result;
 }
 int sim_load_from_json(Sim * sim, char * json_context) {
     cJSON * json = null;

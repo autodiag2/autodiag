@@ -363,6 +363,18 @@ static ELM327RequestFrameTracker * ELM327RequestFrameTracker_new() {
     holder->conversation = null;
     return holder;
 }
+
+void sim_elm327_clear_ecu_conversations(SimECU *ecu) {
+    if (ecu == null || ecu->conversations == null) return;
+    ad_object_hashmap_Ptr_Ptr *conversations = ecu->conversations;
+    for (unsigned i = 0; i < conversations->size; i++) {
+        ad_buffer_free(conversations->keys[i]->value);
+        ELM327RequestFrameTracker_free(conversations->values[i]->value);
+    }
+    ad_object_hashmap_Ptr_Ptr_clear(conversations);
+    free(conversations);
+    ecu->conversations = null;
+}
 static ELM327RequestFrameTracker* sim_ecu_process_frame(SimELM327 * elm327, SimECU * ecu, Buffer * frame, char ** errorCauseReturn) {
     Buffer * requestFrameHeader = ad_buffer_new();
     Buffer * senderAddress = null;
@@ -790,7 +802,7 @@ char * sim_elm327_bus(SimELM327 * elm327, char * hex_string_request, ad_list_Buf
         if ( elm327_protocol_is_can(elm327->protocolRunning) ) {
             timeout_usec *= elm327->can.timeout_multiplier;
         }
-        usleep(timeout_usec);
+        if (!elm327->detached) usleep(timeout_usec);
         asprintf(&response,"%s%s", ELM327ResponseStr[ELM327_RESPONSE_NO_DATA-ELM327_RESPONSE_OFFSET],elm327->eol);
     }
     sim_elm327_start_activity_monitor(elm327);

@@ -41,6 +41,7 @@ void sim_elm327_activity_monitor_daemon(SimELM327 * elm327) {
 }
 
 void sim_elm327_start_activity_monitor(SimELM327 * elm327) {
+    if (elm327->detached) return;
     if ( ! ((SimELM327Implementation*)elm327->implementation)->activity_monitor_thread_launched ) {
         if ( pthread_create(&((SimELM327Implementation*)elm327->implementation)->activity_monitor_thread, NULL,
                               (void *(*) (void *)) sim_elm327_activity_monitor_daemon,
@@ -80,6 +81,24 @@ void sim_elm327_set_baud_rate_divisor_timeout(final SimELM327 * elm327, final in
  */
 void sim_elm327_init_from_nvm(SimELM327* elm327, final SIM_ELM327_INIT_TYPE type) {
     assert(elm327 != null);
+    if (elm327->detached && elm327->eol != null) {
+        free(elm327->eol);
+        free(elm327->dev_identifier);
+        free(elm327->dev_description);
+        free(elm327->receive_address);
+        elm327->receive_address = null;
+        ad_buffer_free(elm327->obd_buffer);
+        ad_buffer_free(elm327->custom_header);
+        ad_buffer_free(elm327->can.mask);
+        ad_buffer_free(elm327->can.filter);
+        if (type == SIM_ELM327_INIT_TYPE_POWER_OFF) {
+            ad_buffer_free(elm327->nvm.programmable_parameters);
+            ad_buffer_free(elm327->nvm.programmable_parameters_pending);
+            ad_buffer_free(elm327->nvm.programmable_parameters_states);
+            ad_buffer_free(elm327->programmable_parameters_defaults);
+            ad_buffer_free(elm327->programmable_parameters_pending_load_type);
+        }
+    }
     elm327->nvm.user_memory = 0;
 
     if ( type == SIM_ELM327_INIT_TYPE_POWER_OFF || type == SIM_ELM327_INIT_TYPE_RESET ) {
@@ -261,7 +280,9 @@ void sim_elm327_init_from_nvm(SimELM327* elm327, final SIM_ELM327_INIT_TYPE type
     elm327->isMemoryEnabled = true;
     elm327->nvm.protocol = elm327->default_protocol;
     elm327->nvm.protocol_is_auto = true;
-    sim_elm327_non_volatile_memory_load(elm327, type);
+    if (!elm327->detached) {
+        sim_elm327_non_volatile_memory_load(elm327, type);
+    }
     asprintf(&elm327->eol,"%c%c", SIM_ELM327_PP_GET(elm327,0x0D), SIM_ELM327_PP_GET(elm327,0x0A));
     elm327->protocolRunning = elm327->nvm.protocol;
     elm327->printing_of_spaces = true;
@@ -284,17 +305,20 @@ void sim_elm327_init_from_nvm(SimELM327* elm327, final SIM_ELM327_INIT_TYPE type
     elm327->can.timeout_multiplier = 1;
     elm327->can.display_dlc = SIM_ELM327_PP_GET(elm327, 0x29) == 0x00;
     elm327->custom_header = ad_buffer_new();
-    sim_elm327_start_activity_monitor(elm327);
+    if (!elm327->detached) {
+        sim_elm327_start_activity_monitor(elm327);
+    }
 }
 void sim_elm327_ignition_set(SimELM327* elm327, bool state) {
     elm327->ignitionState = state;
 }
-SimELM327* sim_elm327_new() {
-    final SimELM327* elm327 = (SimELM327*)malloc(sizeof(SimELM327));
+static SimELM327* sim_elm327_new_with_mode(bool detached) {
+    final SimELM327* elm327 = (SimELM327*)calloc(1, sizeof(SimELM327));
+    elm327->detached = detached;
     sim_init_with_defaults((Sim*)elm327);
     elm327->type = strdup("elm327");
     elm327->device_type = SimELM327_DEVICE_TYPE_UNSET;
-    SimELM327Implementation * impl = (SimELM327Implementation*)malloc(sizeof(SimELM327Implementation));
+    SimELM327Implementation * impl = (SimELM327Implementation*)calloc(1, sizeof(SimELM327Implementation));
     elm327->implementation = (SimImplementation*)impl;
     elm327->default_protocol = ELM327_PROTO_ISO_15765_4_CAN_1;
     elm327->ignitionState = true;
@@ -309,6 +333,57 @@ SimELM327* sim_elm327_new() {
     sim_elm327_init_from_nvm(elm327, SIM_ELM327_INIT_TYPE_POWER_OFF);
     pthread_mutex_init(&impl->bus_lock, null);
     return elm327;
+}
+
+SimELM327* sim_elm327_new() {
+    return sim_elm327_new_with_mode(false);
+}
+
+SimELM327* sim_elm327_new_detached() {
+    return sim_elm327_new_with_mode(true);
+}
+
+/* Detached simulators have no device, worker threads or persistent NVM. */
+void sim_elm327_destroy_detached(SimELM327 *elm327) {
+    if (elm327 == null) return;
+    assert(elm327->detached);
+    SimELM327Implementation *impl = (SimELM327Implementation *)elm327->implementation;
+    for (int i = 0; i < elm327->ecus->size; i++) {
+        SimECU *ecu = elm327->ecus->list[i];
+        SimECUGenerator *generator = ecu->generator;
+        if (generator != null) {
+            /* Detached instances start with the built-in random generator. */
+            free(generator->context);
+            free(generator->state);
+            free(generator->type);
+            ehh_free(generator->onSignalReceived);
+            free(generator);
+        }
+        sim_elm327_clear_ecu_conversations(ecu);
+    }
+    ad_list_SimECU_free(elm327->ecus);
+    ad_object_handle_t_free(impl->handle);
+    ad_object_handle_t_free(impl->server_handle);
+    pthread_mutex_destroy(&impl->bus_lock);
+    free(impl);
+    free(elm327->type);
+    free(elm327->eol);
+    free(elm327->dev_description);
+    free(elm327->dev_identifier);
+    free(elm327->receive_address);
+    free(elm327->socketcan_iface);
+    free(elm327->previous_request);
+    ad_buffer_free(elm327->response_capture);
+    ad_buffer_free(elm327->custom_header);
+    ad_buffer_free(elm327->obd_buffer);
+    ad_buffer_free(elm327->can.mask);
+    ad_buffer_free(elm327->can.filter);
+    ad_buffer_free(elm327->nvm.programmable_parameters);
+    ad_buffer_free(elm327->nvm.programmable_parameters_pending);
+    ad_buffer_free(elm327->nvm.programmable_parameters_states);
+    ad_buffer_free(elm327->programmable_parameters_defaults);
+    ad_buffer_free(elm327->programmable_parameters_pending_load_type);
+    free(elm327);
 }
 void sim_elm327_destroy(SimELM327 * elm327) {
     pthread_cancel(((SimELM327Implementation*)elm327->implementation)->activity_monitor_thread);
@@ -348,6 +423,7 @@ bool sim_elm327_loop_daemon_wait_ready(SimELM327 *sim) {
 }
 
 bool sim_elm327_receive(SimELM327 * elm327, final Buffer * buffer, int timeout) {
+    if (elm327->detached) return false;
     if ( sim_read((Sim*)elm327, timeout, buffer) == AD_SIM_IO_RET_ERROR ) {
         return false;
     }
@@ -366,6 +442,13 @@ bool sim_elm327_reply(SimELM327 * elm327, char * ad_serial_request, char * ad_se
     } else {
         asprintf(&response,"%s%s", ad_serial_response, elm327->eol);
     }
+    if (elm327->detached) {
+        if (elm327->response_capture != null) {
+            ad_buffer_append_bytes(elm327->response_capture, (byte *)response, strlen(response));
+        }
+        free(response);
+        return true;
+    }
     sim_prevent_read_himself((Sim*)elm327);
     log_msg(LOG_DEBUG, "sending back %s", ascii_escape_breaking_chars(response));
 
@@ -377,7 +460,6 @@ bool sim_elm327_reply(SimELM327 * elm327, char * ad_serial_request, char * ad_se
     log_msg(LOG_DEBUG, "Written %d bytes", bytes_written);
     return true;
 }
-char *previous_request = null;
 bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_serial_request, bool preventWrite, bool * modifyNvm) {
     assert(ad_serial_request != null);
     char * ad_serial_request_escaped = ascii_escape_breaking_chars(ad_serial_request);
@@ -426,16 +508,20 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
         }
     }
     if ( isOnlyCarriageReturn == 1 ) {
-        if ( previous_request == null ) {
+        if ( elm327->previous_request == null ) {
             SIM_ELM327_REPLY(true, "");
             free(ad_serial_request);
+            free(command_reduced);
             return true;
         } else {
             free(ad_serial_request);
-            ad_serial_request = strdup(previous_request);
+            ad_serial_request = strdup(elm327->previous_request);
+            free(command_reduced);
+            command_reduced = ad_serial_at_reduce(ad_serial_request);
         }
     } else {
-        previous_request = strdup(ad_serial_request);
+        free(elm327->previous_request);
+        elm327->previous_request = strdup(ad_serial_request);
     }
     if AT_PARSE("al") {
         SIM_ELM327_REPLY_OK();
@@ -632,7 +718,7 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
             final int previous_baud_rate = elm327->baud_rate;
             elm327->baud_rate = (4000.0 / baud_rate_divisor) * 1000;
             SIM_ELM327_REPLY(false, "%s", SerialResponseStr[SERIAL_RESPONSE_OK-SerialResponseOffset]);
-            usleep(elm327->baud_rate_timeout_msec * 1000);
+            if (!elm327->detached) usleep(elm327->baud_rate_timeout_msec * 1000);
             SIM_ELM327_REPLY(false, "%s", SIM_ELM327_ATI);
             final Buffer * recv = ad_buffer_new();
             ad_buffer_ensure_capacity(recv, 50);
@@ -644,6 +730,7 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
                     SIM_ELM327_REPLY_GENERIC("%s", "");
                 }
             }
+            ad_buffer_free(recv);
         }
     } else if AT_PARSE("bi") {
         SIM_ELM327_REPLY_OK();
@@ -706,7 +793,7 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
     } else if AT_PARSE("m") {
         int enabled = 0;
         if ( sscanf(AT_DATA_START,"%d", &enabled) == 1 ) {
-            if ( ! enabled ) {
+            if ( ! enabled && !elm327->detached ) {
                 sim_elm327_non_volatile_wipe_out();
             }
             SIM_ELM327_REPLY_OK();                    
@@ -769,6 +856,7 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
     } else if AT_PARSE("@2") {
         SIM_ELM327_REPLY_GENERIC("%s", elm327->dev_identifier);
     } else if AT_PARSE("@3") {
+        if (elm327->detached) free(elm327->dev_identifier);
         elm327->dev_identifier = strdup(AT_DATA_START + strlen(" "));
         SIM_ELM327_REPLY_OK();
     } else if AT_PARSE("ws") {
@@ -882,12 +970,12 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
             if ( 3 <= elm327->protocolRunning && elm327->protocolRunning <= 5 ) {
                 if AT_PARSE("fi") {
                     SIM_ELM327_REPLY_FULL(true, true, "BUS INIT: ...");
-                    usleep(SIM_ELM327_ISO_14230_BUT_INIT_FAST_MS * 1000);
+                    if (!elm327->detached) usleep(SIM_ELM327_ISO_14230_BUT_INIT_FAST_MS * 1000);
                     SIM_ELM327_REPLY_FULL(false, true, "OK%s>", elm327->eol);
                     elm327->iso.bus_initialized = true;
                 } else if AT_PARSE("si") {
                     SIM_ELM327_REPLY_FULL(true, true, "BUS INIT: ...");
-                    usleep(SIM_ELM327_ISO_BUS_INIT_SLOW_MS * 1000);
+                    if (!elm327->detached) usleep(SIM_ELM327_ISO_BUS_INIT_SLOW_MS * 1000);
                     SIM_ELM327_REPLY_FULL(false, true, "OK%s>", elm327->eol);
                     elm327->iso.bus_initialized = true;
                 } else {
@@ -900,7 +988,7 @@ bool sim_elm327_command_and_protocol_interpreter(SimELM327 * elm327, char* ad_se
                             SIM_ELM327_REPLY_FULL(true, omit_prompt, "%s", response);
                             free(response);
                             if ( omit_prompt ) {
-                                usleep(SIM_ELM327_ISO_BUS_INIT_SLOW_MS * 1000);
+                                if (!elm327->detached) usleep(SIM_ELM327_ISO_BUS_INIT_SLOW_MS * 1000);
                                 SIM_ELM327_REPLY_FULL(false, true, "OK");
                                 elm327->iso.bus_initialized = true;
                                 response = sim_elm327_bus(elm327,ad_serial_request, null);

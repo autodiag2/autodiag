@@ -6,6 +6,63 @@
 
 #ifdef OS_ANDROID
 static SimELM327 *_sim = null;
+
+/* Each replay owns its simulator. These handles never refer to _sim. */
+JNIEXPORT jlong JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_createReplayEmu(
+    JNIEnv *env, jobject thiz
+) {
+    return (jlong)(intptr_t)sim_elm327_new_detached();
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_exchangeReplayEmu(
+    JNIEnv *env, jobject thiz, jlong handle, jbyteArray request
+) {
+    SimELM327 *sim = (SimELM327 *)(intptr_t)handle;
+    if (sim == null || request == null) return null;
+    jsize size = (*env)->GetArrayLength(env, request);
+    if (size <= 0) return (*env)->NewByteArray(env, 0);
+    char *command = (char *)malloc((size_t)size + 1);
+    if (command == null) return null;
+    (*env)->GetByteArrayRegion(env, request, 0, size, (jbyte *)command);
+    if ((*env)->ExceptionCheck(env)) {
+        free(command);
+        return null;
+    }
+    command[size] = 0;
+    sim->response_capture = ad_buffer_new();
+    bool modify_nvm = false;
+    if (!sim_elm327_command_and_protocol_interpreter(sim, strdup(command), false, &modify_nvm)) {
+        sim_elm327_reply(sim, command, ELMResponseStr[ELM_RESPONSE_UNKNOWN - ELMResponseOffset], true, false);
+    }
+    free(command);
+    Buffer *response = sim->response_capture;
+    jbyteArray result = (*env)->NewByteArray(env, response->size);
+    if (result != null && response->size > 0) {
+        (*env)->SetByteArrayRegion(env, result, 0, response->size, (jbyte *)response->buffer);
+    }
+    ad_buffer_free(response);
+    sim->response_capture = null;
+    return result;
+}
+
+JNIEXPORT jstring JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_replayEmuState(
+    JNIEnv *env, jobject thiz, jlong handle
+) {
+    SimELM327 *sim = (SimELM327 *)(intptr_t)handle;
+    if (sim == null) return null;
+    char *json = sim_to_json((Sim *)sim);
+    if (json == null) return null;
+    jstring result = (*env)->NewStringUTF(env, json);
+    free(json);
+    return result;
+}
+
+JNIEXPORT void JNICALL Java_com_github_autodiag2_elm327emu_libautodiag_destroyReplayEmu(
+    JNIEnv *env, jobject thiz, jlong handle
+) {
+    sim_elm327_destroy_detached((SimELM327 *)(intptr_t)handle);
+}
+
 SimELM327* jni_sim_elm327_get() {
     if ( _sim == null ) {
         _sim = sim_elm327_new();

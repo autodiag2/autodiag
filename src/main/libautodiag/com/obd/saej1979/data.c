@@ -1,4 +1,5 @@
 #include "libautodiag/com/obd/saej1979/data.h"
+#include <pthread.h>
 
 int ad_saej1979_signal_rv_offset_bytes_default(Buffer * input_signal, char * input_formula) {
     if ( input_signal == null ) {
@@ -16,7 +17,7 @@ int ad_saej1979_signal_rv_offset_bytes_default(Buffer * input_signal, char * inp
     return 0;
 }
 
-void ad_saej1979_data_register_signals() {
+static void register_saej1979_signals() {
     AD_SIGNAL_SAEJ1979_REGISTER("Number Of DTC",                            "${0}01${1}", 0,        127,        "$0 & 0x7F",                                            "Get number of DTCs currently flagged in ECU",                   "Engine, ECM",              "number_of_dtc",                                       "count")
     AD_SIGNAL_SAEJ1979_REGISTER("MIL Status",                               "${0}01${1}", 0,        1,          "($0 >> 7) & 1",                                        "Get status of MIL/CEL",                                         "Engine, ECM",              "mil_status",                                          "bool")
     AD_SIGNAL_SAEJ1979_REGISTER("Type of engine",                           "${0}01${1}", 0,        1,          "($1 >> 3) & 1",                                        "Get the type of engine (0: spark, 1: compression)",             "Engine, ECM",              "engine_spark_or_compression",                         "bool")
@@ -78,6 +79,12 @@ void ad_saej1979_data_register_signals() {
     AD_SIGNAL_SAEJ1979_REGISTER("Odometer",                                 "${0}A6${1}", 0,        429296729.5,"($0 * 16777216 + $1 * 65536 + $2 * 256 + $3) / 10.0",  "Odometer",                                                      "Engine, ECM",              "odometer",                                            "km")
     AD_SIGNAL_SAEJ1979_REGISTER("ABS Switch Present",                       "${0}A9${1}", 0,        1,          "$0 & 1",                                               "ABS switch present",                                            "ABS, ECM",                 "abs_switch_present",                                  "bool")
     AD_SIGNAL_SAEJ1979_REGISTER("ABS Switch",                               "${0}A9${1}", 0,        1,          "$1 & 1",                                               "ABS switch",                                                    "ABS, ECM",                 "abs_switch",                                          "bool")
+}
+
+void ad_saej1979_data_register_signals() {
+    /* Simulators share the registry and may retain pointers to its signals. */
+    static pthread_once_t registered = PTHREAD_ONCE_INIT;
+    pthread_once(&registered, register_saej1979_signals);
 }
 /**
  * Actual data extracted from wikipedia OBDII PIDs page

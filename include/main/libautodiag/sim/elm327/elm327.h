@@ -61,6 +61,10 @@ SimELM327_DEVICE_TYPE sim_elm327_device_type_from_str(char * str);
 
 typedef struct _SimELM327 {
     Sim;
+    /* A detached instance writes replies to memory and never opens a device. */
+    bool detached;
+    Buffer *response_capture;
+    char *previous_request;
     SimELM327_DEVICE_TYPE device_type;
 	char * eol;
 	bool echo;
@@ -177,6 +181,11 @@ typedef struct _SimELM327 {
 #define SIM_ELM327_PPS_SZ 0x30
 
 SimELM327* sim_elm327_new();
+SimELM327* sim_elm327_new_detached();
+void sim_elm327_destroy_detached(SimELM327 *elm327);
+bool sim_elm327_command_and_protocol_interpreter(SimELM327 *elm327, char *request,
+                                                  bool preventWrite, bool *modifyNvm);
+bool sim_elm327_reply(SimELM327 *elm327, char *request, char *response, bool isGeneric, bool omitPrompt);
 void sim_elm327_loop(SimELM327 * elm327);
 /**
  * Start listening on the specified socketcan interface, injecting messages direclty in the bus.
